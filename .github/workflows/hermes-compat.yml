@@ -1,0 +1,63 @@
+name: Hermes Desktop compatibility
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checker:
+    name: Check SDK tooling and detect Desktop entry point
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.detect.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/check-hermes-sdk.test.mjs
+      - id: detect
+        run: echo "desktop=${{ hashFiles('desktop/plugin.js') != '' }}" >> "$GITHUB_OUTPUT"
+
+  sdk:
+    needs: checker
+    if: needs.checker.outputs.desktop == 'true'
+    name: Desktop SDK (${{ matrix.hermes }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    # A change on unreleased main should be visible without blocking release checks.
+    continue-on-error: ${{ matrix.hermes == 'main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        hermes: [v1.0.0, v1.0.8, main]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch upstream SDK only for a checkout with Desktop support
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ matrix.hermes }}
+          path: upstream
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/desktop/src/sdk/index.ts
+            /apps/desktop/src/contrib/plugin.ts
+            /apps/desktop/src/contrib/plugin-files.ts
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Compare required APIs with Hermes source (no upstream code execution)
+        run: node tests/checks/check-hermes-sdk.mjs upstream

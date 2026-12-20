@@ -124,6 +124,28 @@ manifest use the same release version. When Hermes changes the dashboard SDK,
 API route contract, request-dump format, or `pre_api_request` hook, update the
 compatibility notes and tests before releasing.
 
+## Development checks
+
+**Review fork changes before approving CI or running hooks locally.** PR checks execute code from the proposed revision, including tests and build scripts. The workflows use GitHub-hosted runners with read-only repository permissions; that does not prevent execution. To require review before runs from returning external contributors too, select **Require approval for all external contributors** under the repository’s **Settings → Actions → General**. This policy is separate from the workflow files.
+
+Use a development clone, not your live plugin directory. With Git, uv, Node 24 and pre-commit 3.2+ installed, run:
+
+```sh
+npm ci --ignore-scripts
+pre-commit install
+pre-commit run --all-files
+```
+
+`pre-commit install` installs both hooks. Commit checks cover repository hygiene, staged secrets and captures, Python lint and formatting, Prettier for editable JS/CSS, JavaScript syntax and (when present) the generated Desktop bundle. In a checkout with Desktop support, after editing the Desktop source or shared dashboard code, run `npm run build:desktop` and stage the generated file. The privacy checks are best-effort; use synthetic fixtures only. They do not verify candidate secrets against external services.
+
+Pre-push runs only pytest (`pre-commit run --hook-stage pre-push --all-files`). Its existing distribution test opens a temporary source archive to check the included files. Nothing is published. Run `npm test` manually for the React suite; browser and Desktop UI testing are manual.
+
+CI runs on Linux for pull requests and pushes to `main`. It checks the bundle, JavaScript syntax, Python 3.11–3.14, manifests and wheel contents. Pull requests also run the official validator against pinned Hermes v1.0.8. The separate **Hermes Desktop compatibility** workflow runs on pull requests or manual dispatch. It runs offline checker fixtures in all checkouts. When `desktop/plugin.js` exists it also compares the shipped plugin’s required API names with Desktop source in v1.0.0, v1.0.8 and `main` (advisory). It does not run upstream code or verify runtime behavior. To run the source comparison locally:
+
+```sh
+node tests/checks/check-hermes-sdk.mjs /path/to/hermes-agent
+```
+
 ## License
 
 Copyright (C) 2026 TDV Alinsa.

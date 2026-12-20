@@ -174,13 +174,13 @@ def test_first_or_empty_request_endpoint_contract(tmp_path, monkeypatch, before)
 
 def test_endpoint_redacts_all_rows_and_matches_raw_credentials(tmp_path, monkeypatch):
     before = [
-        call("a", '{"password":"old-secret"}'),
+        call("a", '{"password":"old-secret"}'),  # pragma: allowlist secret (synthetic)
         result("a", '{"authorization":"result-before-secret"}'),
-        {**message("removed"), "metadata": {"api_key": "removed-secret"}},
+        {**message("removed"), "metadata": {"api_key": "removed-secret"}},  # pragma: allowlist secret (synthetic)
         {**message("same"), "metadata": {"cookie": "unchanged-secret"}},
     ]
     after = [
-        call("a", '{"password":"new-secret"}'),
+        call("a", '{"password":"new-secret"}'),  # pragma: allowlist secret (synthetic)
         result("a", '{"authorization":"result-after-secret"}'),
         before[3],
         message("https://example.test/?access_token=url-secret&view=full"),

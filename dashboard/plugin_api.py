@@ -11,7 +11,7 @@ import sqlite3
 import stat
 import tempfile
 from bisect import bisect_left
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -726,7 +726,7 @@ def _summary(path: Path, include_preview: bool = False) -> dict[str, Any]:
     out: dict[str, Any] = {
         "file": path.name,
         "size": stat.st_size,
-        "modified": datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(),
+        "modified": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
     }
     try:
         data = _load(path.name)
