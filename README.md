@@ -126,6 +126,8 @@ compatibility notes and tests before releasing.
 
 ## Development checks
 
+**Review fork changes before approving CI or running hooks locally.** PR checks execute code from the proposed revision, including tests and build scripts. The workflows use GitHub-hosted runners with read-only repository permissions; that does not prevent execution. To require review before runs from returning external contributors too, select **Require approval for all external contributors** under the repository’s **Settings → Actions → General**. This policy is separate from the workflow files.
+
 Use a development clone, not your live plugin directory. With Git, uv, Node 24 and pre-commit 3.2+ installed, run:
 
 ```sh
