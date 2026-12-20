@@ -82,7 +82,14 @@ test("full App copies the displayed request-dump filename", async (t) => {
 });
 
 test("full App keeps ordinary role, status, phase and tool labels unchanged", async (t) => {
-  const roles = ["system", "developer", "user", "assistant", "reasoning", "tool"];
+  const roles = [
+    "system",
+    "developer",
+    "user",
+    "assistant",
+    "reasoning",
+    "tool",
+  ];
   const messages = roles.map((role) => ({
     role,
     status: "completed",
@@ -93,9 +100,18 @@ test("full App keeps ordinary role, status, phase and tool labels unchanged", as
   messages.push({
     role: "assistant",
     tool_calls: [
-      { id: "lookup", function: { name: "lookup", arguments: '{"query":"test"}' } },
-      { id: "terminal", function: { name: "terminal", arguments: '{"command":"test"}' } },
-      { id: "execute", function: { name: "execute_code", arguments: '{"code":"test"}' } },
+      {
+        id: "lookup",
+        function: { name: "lookup", arguments: '{"query":"test"}' },
+      },
+      {
+        id: "terminal",
+        function: { name: "terminal", arguments: '{"command":"test"}' },
+      },
+      {
+        id: "execute",
+        function: { name: "execute_code", arguments: '{"code":"test"}' },
+      },
     ],
   });
   const app = await mount(t, { detail: { messages } });
@@ -106,7 +122,9 @@ test("full App keeps ordinary role, status, phase and tool labels unchanged", as
       roles[i] === "tool" ? "tool result" : roles[i],
     );
     assert.deepEqual(
-      [...summary.querySelectorAll(".rdv-status")].map((node) => node.textContent),
+      [...summary.querySelectorAll(".rdv-status")].map(
+        (node) => node.textContent,
+      ),
       ["completed", "final_answer"],
     );
   }
@@ -115,7 +133,9 @@ test("full App keeps ordinary role, status, phase and tool labels unchanged", as
     "lookup",
   );
   assert.deepEqual(
-    [...app.document.querySelectorAll(".rdv-tool > summary")].map((node) => node.textContent),
+    [...app.document.querySelectorAll(".rdv-tool > summary")].map(
+      (node) => node.textContent,
+    ),
     ["⚙ lookup(test)", "⚙ terminal", "⚙ execute_code"],
   );
   assert.deepEqual(app.errors, []);
@@ -131,7 +151,10 @@ test("full App highlights only human prompts and direct assistant responses", as
         {
           role: "assistant",
           tool_calls: [
-            { id: "inspect", function: { name: "skill_view", arguments: "{}" } },
+            {
+              id: "inspect",
+              function: { name: "skill_view", arguments: "{}" },
+            },
           ],
         },
         { role: "assistant", content: "" },
@@ -150,7 +173,9 @@ test("full App highlights only human prompts and direct assistant responses", as
       null,
     );
     assert.equal(
-      app.document.querySelector(`#message-${index}.rdv-message-assistant-response`),
+      app.document.querySelector(
+        `#message-${index}.rdv-message-assistant-response`,
+      ),
       null,
     );
   }
@@ -165,24 +190,32 @@ test("full App displays persisted message timestamps without inventing one", asy
       ],
     },
   });
-  assert.equal(app.document.querySelector("#message-1 .rdv-message-time"), null);
+  assert.equal(
+    app.document.querySelector("#message-1 .rdv-message-time"),
+    null,
+  );
   assert.equal(
     app.document.querySelector("#message-2 .rdv-message-time").textContent,
     new Date(101250).toISOString(),
   );
   assert.equal(
-    app.document.querySelector("#message-2 > summary").lastElementChild.classList.contains("rdv-message-time"),
+    app.document
+      .querySelector("#message-2 > summary")
+      .lastElementChild.classList.contains("rdv-message-time"),
     true,
   );
 });
-
 
 test("full App marks the compression summary and its request timeline entry", async (t) => {
   const app = await mount(t, {
     detail: {
       messages: [
         { role: "system", content: "Injected prompt" },
-        { role: "user", content: "Conversation summary", context_compressed: true },
+        {
+          role: "user",
+          content: "Conversation summary",
+          context_compressed: true,
+        },
       ],
     },
     fetch: (url) =>
@@ -207,14 +240,17 @@ test("full App marks the compression summary and its request timeline entry", as
     message?.querySelector(".rdv-context-compressed")?.textContent,
     "Context compressed",
   );
-  assert.equal(timelineButton?.classList.contains("is-context-compressed"), true);
+  assert.equal(
+    timelineButton?.classList.contains("is-context-compressed"),
+    true,
+  );
   assert.equal(timelineButton?.textContent, "2");
   assert.equal(
-    app.document.querySelector(".rdv-timeline-current .rdv-context-compressed")?.textContent,
+    app.document.querySelector(".rdv-timeline-current .rdv-context-compressed")
+      ?.textContent,
     "Context compressed",
   );
 });
-
 
 test("full App tool names already use string headers, not direct React children", async (t) => {
   for (const [kind, name] of cases) {

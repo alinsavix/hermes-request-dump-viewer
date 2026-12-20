@@ -213,8 +213,10 @@ def test_f15_state_writes_use_unique_private_fsynced_temporary_files(home, monke
     assert target.read_text() == "DO NOT CHANGE"
     assert len(replacements) == 2
     assert replacements[0][0] != replacements[1][0]
-    assert all(mode == 0o600 and synced for _, mode, synced in replacements)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert all(synced for _, _, synced in replacements)
+    if api.os.name == "posix":  # Windows stat reports no Unix permission bits.
+        assert all(mode == 0o600 for _, mode, _ in replacements)
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert json.loads(path.read_text()) == {"enabled": False}
     assert set(path.parent.iterdir()) == {path, predictable}
 
@@ -265,6 +267,8 @@ def test_f15_rejects_unsafe_state_path_types(home, monkeypatch, kind, operation)
         elif kind == "directory":
             path.mkdir()
         else:
+            if not hasattr(api.os, "mkfifo"):
+                pytest.skip("Filesystem FIFOs are not available on this platform")
             api.os.mkfifo(path)
     original = target.read_text()
     # Avoid ever blocking on the FIFO, even on the vulnerable implementation.

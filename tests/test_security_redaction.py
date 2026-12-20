@@ -27,6 +27,7 @@ assert api._redact(text) == text
 @pytest.mark.parametrize("prefix", ["", "See ", "(see:", "9.", "a_", "é", "prefix."])
 @pytest.mark.parametrize("scheme", ["https", "HTTPS", "git+https", "custom.v1"])
 def test_url_tokens_keep_credential_masking_and_surrounding_text(prefix, scheme):
+    # pragma: allowlist nextline secret
     value = prefix + scheme + "://user:synthetic@example.test/path?key=synthetic&view=full END"
     # Differential contract for short inputs only, never the old hostile pattern.
     old = re.compile(r"(?:\b[a-z][a-z0-9+.-]*://|(?<!\S)//)[^\s<>\"']+", re.IGNORECASE)

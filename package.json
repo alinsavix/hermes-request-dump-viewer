@@ -6,7 +6,9 @@
   },
   "devDependencies": {
     "jsdom": "29.1.1",
+    "prettier": "3.10.3",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "typescript": "5.9.3"
   }
 }

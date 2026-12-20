@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -89,7 +90,7 @@ def test_dump_messages_include_matching_persisted_timestamps():
         dump = _write_dump(
             root, "request_dump_times.json", session_id="times", timestamp="2026-01-01T00:00:00Z", messages=messages, mtime=100
         )
-        with sqlite3.connect(root / "state.db") as db:
+        with closing(sqlite3.connect(root / "state.db")) as db, db:
             db.executescript(
                 "CREATE TABLE messages("
                 "id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, "
@@ -150,7 +151,7 @@ def test_compression_summary_marks_detail_and_first_request_timeline_entry_only(
             messages=later_after_compression,
             mtime=102,
         )
-        with sqlite3.connect(root / "state.db") as db:
+        with closing(sqlite3.connect(root / "state.db")) as db, db:
             db.executescript(
                 "CREATE TABLE messages("
                 "id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, timestamp REAL, "
@@ -183,7 +184,7 @@ def test_compression_summary_does_not_match_a_reused_tool_call_id():
     ]
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
-        with sqlite3.connect(root / "state.db") as db:
+        with closing(sqlite3.connect(root / "state.db")) as db, db:
             db.executescript(
                 "CREATE TABLE messages("
                 "id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, "
@@ -210,7 +211,7 @@ def test_redacted_detail_masks_common_credentials_and_sensitive_url_parameters()
         data = json.loads(path.read_text(encoding="utf-8"))
         data["request"]["url"] = "https://example.test/v1?api_key=url-api-secret&access_token=url-token-secret&view=full"
         data["request"]["body"]["credentials"] = {key: f"secret-{index}" for index, key in enumerate(secret_keys)}
-        data["request"]["body"]["messages"][0]["metadata"] = {"password": "message-secret"}
+        data["request"]["body"]["messages"][0]["metadata"] = {"password": "message-secret"}  # pragma: allowlist secret (synthetic)
         path.write_text(json.dumps(data), encoding="utf-8")
         with patch.object(api, "get_hermes_home", return_value=root):
             detail = api.get_dump(path.name)
@@ -262,7 +263,7 @@ def test_raw_download_rejects_dump_symlinks():
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         outside = root / "outside.json"
-        outside.write_text('{"secret":"escape"}', encoding="utf-8")
+        outside.write_text('{"secret":"escape"}', encoding="utf-8")  # pragma: allowlist secret (synthetic)
         sessions = root / "sessions"
         sessions.mkdir()
         link = sessions / "request_dump_escape.json"

@@ -77,9 +77,27 @@ const detail = {
       total_characters: 300,
       estimated_tokens: 75,
       parts: [
-        { key: "instructions", label: "Instructions/system", characters: 100, estimated_tokens: 25, message_indices: [0] },
-        { key: "history", label: "Conversation history", characters: 100, estimated_tokens: 25, message_indices: [1] },
-        { key: "current_user", label: "Current user input", characters: 100, estimated_tokens: 25, message_indices: [2] },
+        {
+          key: "instructions",
+          label: "Instructions/system",
+          characters: 100,
+          estimated_tokens: 25,
+          message_indices: [0],
+        },
+        {
+          key: "history",
+          label: "Conversation history",
+          characters: 100,
+          estimated_tokens: 25,
+          message_indices: [1],
+        },
+        {
+          key: "current_user",
+          label: "Current user input",
+          characters: 100,
+          estimated_tokens: 25,
+          message_indices: [2],
+        },
       ],
     },
   },
@@ -277,8 +295,15 @@ const diff = {
     assert.ok(
       (await page.locator(".rdv-diff-content").innerText()).includes(envelope),
     );
-    detail.messages = ["one", "two", "three"].map(word => ({ role: "user", content: "matchtarget " + word }));
-    outcome = { found: true, content: "matchtarget final-outcome", source: "test" };
+    detail.messages = ["one", "two", "three"].map((word) => ({
+      role: "user",
+      content: "matchtarget " + word,
+    }));
+    outcome = {
+      found: true,
+      content: "matchtarget final-outcome",
+      source: "test",
+    };
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.getByRole("tab", { name: /^Messages/ }).click();
     await page.locator("#message-outcome").waitFor();
@@ -292,64 +317,120 @@ const diff = {
     });
     const search = page.locator(".rdv-message-search input");
     await search.fill("matchtarget");
-    assert.equal(await page.locator(".rdv-search-count").textContent(), "4 matches");
+    assert.equal(
+      await page.locator(".rdv-search-count").textContent(),
+      "4 matches",
+    );
     await search.press("Shift+Enter");
-    assert.equal(await page.evaluate(() => window.searchScrolls.at(-1)), "message-outcome");
+    assert.equal(
+      await page.evaluate(() => window.searchScrolls.at(-1)),
+      "message-outcome",
+    );
     await search.press("Shift+Enter");
-    assert.equal(await page.evaluate(() => window.searchScrolls.at(-1)), "message-3");
+    assert.equal(
+      await page.evaluate(() => window.searchScrolls.at(-1)),
+      "message-3",
+    );
     await search.fill("final-outcome");
-    assert.equal(await page.locator(".rdv-search-count").textContent(), "1 match");
+    assert.equal(
+      await page.locator(".rdv-search-count").textContent(),
+      "1 match",
+    );
     await search.press("Enter");
-    assert.equal(await page.evaluate(() => window.searchScrolls.at(-1)), "message-outcome");
-    assert.equal(await page.locator("#message-outcome").evaluate(n => n.open), true);
+    assert.equal(
+      await page.evaluate(() => window.searchScrolls.at(-1)),
+      "message-outcome",
+    );
+    assert.equal(
+      await page.locator("#message-outcome").evaluate((n) => n.open),
+      true,
+    );
     await page.getByRole("tab", { name: "Overview", exact: true }).click();
     const cardNotes = page.locator(".rdv-composition-card > code");
     assert.equal(await cardNotes.count(), 3);
     assert.deepEqual(
-      await cardNotes.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor)),
+      await cardNotes.evaluateAll((nodes) =>
+        nodes.map((node) => getComputedStyle(node).backgroundColor),
+      ),
       ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"],
       "Overview message references must not inherit the host's inverted code background",
     );
-    detail.messages = ["role", "status", "phase"].map(key => ({
-      role: "user", content: String.fromCharCode(0xd800) + " diagnostic",
+    detail.messages = ["role", "status", "phase"].map((key) => ({
+      role: "user",
+      content: String.fromCharCode(0xd800) + " diagnostic",
       [key]: { nested: "<img src=x onerror=alert(1)>" },
     }));
     outcome = { found: false };
     await page.getByRole("tab", { name: /^Messages/ }).click();
     await search.fill("");
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector("#message-1 .rdv-role")?.textContent.includes("nested"));
+    await page.waitForFunction(() =>
+      document
+        .querySelector("#message-1 .rdv-role")
+        ?.textContent.includes("nested"),
+    );
     await page.locator("#message-outcome").waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
     assert.equal(await page.locator(".rdv-message img").count(), 0);
     assert.equal(await page.locator(".rdv-message").count(), 3);
     const unicodeDownloadEvent = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download redacted", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Download redacted", exact: true })
+      .click();
     const unicodeDownload = await unicodeDownloadEvent;
-    const unicodeData = JSON.parse(fs.readFileSync(await unicodeDownload.path(), "utf8"));
+    const unicodeData = JSON.parse(
+      fs.readFileSync(await unicodeDownload.path(), "utf8"),
+    );
     assert.deepEqual(unicodeData.messages, detail.messages);
     assert.equal(unicodeData.messages[0].content.charCodeAt(0), 0xd800);
-    const prototypeData = JSON.parse('{"role":"assistant","content":"{}","__proto__":{"auditProtoMarker":"root-prototype"},"tool_calls":[{"id":"special","__proto__":{"auditProtoMarker":"call-prototype"},"function":{"name":"lookup","arguments":"{}","__proto__":{"auditProtoMarker":"function-prototype"}}}]}');
-    diff.timeline = [{kind: "message", id: "prototype", before: prototypeData, after: prototypeData,
-      before_index: 0, after_index: 0, status: ["modified"]}];
+    const prototypeData = JSON.parse(
+      '{"role":"assistant","content":"{}","__proto__":{"auditProtoMarker":"root-prototype"},"tool_calls":[{"id":"special","__proto__":{"auditProtoMarker":"call-prototype"},"function":{"name":"lookup","arguments":"{}","__proto__":{"auditProtoMarker":"function-prototype"}}}]}',
+    );
+    diff.timeline = [
+      {
+        kind: "message",
+        id: "prototype",
+        before: prototypeData,
+        after: prototypeData,
+        before_index: 0,
+        after_index: 0,
+        status: ["modified"],
+      },
+    ];
     await page.evaluate(() => {
       window.prototypeWrites = [];
-      const original = Object.getOwnPropertyDescriptor(Object.prototype, "__proto__");
-      Object.defineProperty(Object.prototype, "__proto__", { ...original, set(value) {
-        if (value && Object.hasOwn(value, "auditProtoMarker")) window.prototypeWrites.push(value.auditProtoMarker);
-        original.set.call(this, value);
-      }});
+      const original = Object.getOwnPropertyDescriptor(
+        Object.prototype,
+        "__proto__",
+      );
+      Object.defineProperty(Object.prototype, "__proto__", {
+        ...original,
+        set(value) {
+          if (value && Object.hasOwn(value, "auditProtoMarker"))
+            window.prototypeWrites.push(value.auditProtoMarker);
+          original.set.call(this, value);
+        },
+      });
     });
     await page.getByRole("tab", { name: "Diff", exact: true }).click();
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.locator("#diff-prototype").waitFor();
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
-    const prototypeStrings = await page.locator("#diff-prototype .rdv-scalar-text").allTextContents();
-    for (const marker of ["root-prototype", "call-prototype", "function-prototype"]) {
-      assert.equal(prototypeStrings.filter(s => s === marker).length, 2);
+    const prototypeStrings = await page
+      .locator("#diff-prototype .rdv-scalar-text")
+      .allTextContents();
+    for (const marker of [
+      "root-prototype",
+      "call-prototype",
+      "function-prototype",
+    ]) {
+      assert.equal(prototypeStrings.filter((s) => s === marker).length, 2);
     }
     assert.deepEqual(await page.evaluate(() => window.prototypeWrites), []);
-    assert.equal(await page.evaluate(() => Object.prototype.auditProtoMarker), undefined);
+    assert.equal(
+      await page.evaluate(() => Object.prototype.auditProtoMarker),
+      undefined,
+    );
     assert.deepEqual(errors, [], "no uncaught Chrome errors");
     assert.ok(requests.every((request) => request.method === "GET"));
     console.log(
