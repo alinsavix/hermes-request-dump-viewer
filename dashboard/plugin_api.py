@@ -11,7 +11,7 @@ import sqlite3
 import stat
 import tempfile
 from bisect import bisect_left
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -547,6 +547,22 @@ def _prompt_category(title: str) -> str:
     return "Injected instructions"
 
 
+_INSTRUCTION_ROLES = ("system", "developer")
+
+
+def _prompt_text(content: Any) -> str:
+    """Read the actual instruction text, leaving provider blocks intact in Messages."""
+    if not isinstance(content, list):
+        return _content_text(content)
+    lines = []
+    for block in content:
+        if isinstance(block, str):
+            lines.append(block)
+        elif isinstance(block, dict) and block.get("type") in ("input_text", "text") and isinstance(block.get("text"), str):
+            lines.append(block["text"])
+    return "\n".join(lines)
+
+
 def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Split system/instructions messages into recognizable injected sections."""
     heading = re.compile(r"^#{1,6}\s+(.+?)\s*$")
@@ -573,9 +589,9 @@ def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
 
     for message_index, message in enumerate(messages):
-        if message.get("role") != "system":
+        if message.get("role") not in _INSTRUCTION_ROLES:
             continue
-        content = _content_text(message.get("content"))
+        content = _prompt_text(message.get("content"))
         current_title = "Core instructions"
         current_lines: list[str] = []
         for line in content.splitlines():
@@ -653,10 +669,10 @@ def _tool_flow(messages: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
 
 def _analyze_request(body: dict[str, Any], messages: list[dict[str, Any]]) -> dict[str, Any]:
     """Build provider-neutral composition, prompt-map, and tool-flow data."""
-    system_indices = [i for i, message in enumerate(messages) if message.get("role") == "system"]
+    instruction_indices = [i for i, message in enumerate(messages) if message.get("role") in _INSTRUCTION_ROLES]
     user_indices = [i for i, message in enumerate(messages) if message.get("role") == "user"]
     current_user_indices = user_indices[-1:] if user_indices else []
-    excluded = set(system_indices + current_user_indices)
+    excluded = set(instruction_indices + current_user_indices)
     history_indices = [i for i in range(len(messages)) if i not in excluded]
 
     option_body = {key: value for key, value in body.items() if key not in {"messages", "input", "instructions", "tools"}}
@@ -664,8 +680,8 @@ def _analyze_request(body: dict[str, Any], messages: list[dict[str, Any]]) -> di
         (
             "instructions",
             "Instructions / system",
-            system_indices,
-            sum(_message_characters(messages[i]) for i in system_indices),
+            instruction_indices,
+            sum(_message_characters(messages[i]) for i in instruction_indices),
         ),
         (
             "history",
@@ -726,7 +742,7 @@ def _summary(path: Path, include_preview: bool = False) -> dict[str, Any]:
     out: dict[str, Any] = {
         "file": path.name,
         "size": stat.st_size,
-        "modified": datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(),
+        "modified": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
     }
     try:
         data = _load(path.name)
