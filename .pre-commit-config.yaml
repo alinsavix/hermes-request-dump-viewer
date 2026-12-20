@@ -1,40 +1,79 @@
+minimum_pre_commit_version: '3.2.0'
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # pragma: allowlist secret (pre-commit-hooks v6.0.0)
     hooks:
       - id: destroyed-symlinks
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: check-added-large-files
+        stages: [pre-commit]
         args: ["--maxkb=1024"]
       - id: check-case-conflict
+        stages: [pre-commit]
       - id: check-executables-have-shebangs
+        stages: [pre-commit]
       - id: check-shebang-scripts-are-executable
+        stages: [pre-commit]
       - id: check-merge-conflict
+        stages: [pre-commit]
       - id: detect-private-key
+        stages: [pre-commit]
       - id: check-json
+        stages: [pre-commit]
       - id: check-toml
+        stages: [pre-commit]
       - id: check-yaml
+        stages: [pre-commit]
 
   - repo: local
     hooks:
+      - id: private-data
+        name: Block request dumps, exports and local state
+        entry: uv --no-config run --no-project python -I tests/checks/check_private_data.py
+        language: system
+        types: [file]
+      - id: staged-secrets
+        name: Scan staged files for secrets (offline detection)
+        entry: uvx --no-config --from detect-secrets==1.5.0 detect-secrets-hook --no-verify --cores 2  # pragma: allowlist secret (package version)
+        language: system
+        types: [text]
       - id: ruff-check
-        name: ruff check
-        entry: uv run --locked ruff check .
+        name: Ruff lint
+        entry: uv --no-config run --locked --extra test ruff check .
         language: system
         pass_filenames: false
+        files: '(\.py$|^pyproject\.toml$|^uv\.lock$)'
       - id: ruff-format
-        name: ruff format check
-        entry: uv run --locked ruff format --check .
+        name: Ruff formatting
+        entry: uv --no-config run --locked --extra test ruff format --check .
         language: system
         pass_filenames: false
+        files: '(\.py$|^pyproject\.toml$|^uv\.lock$)'
+      - id: prettier
+        name: Prettier (editable sources only)
+        entry: node node_modules/prettier/bin/prettier.cjs --check
+        language: system
+        files: '^(ui|tests)/.*\.(mjs|cjs|js|css)$'
+      - id: javascript-syntax
+        name: JavaScript syntax
+        entry: node tests/checks/check-syntax.mjs
+        language: system
+        files: '\.[cm]?js$'
+      - id: desktop-bundle
+        name: Verify checked-in Desktop bundle
+        entry: node tests/checks/check-desktop.mjs
+        language: system
+        pass_filenames: false
+        files: '^(ui/|desktop/|dashboard/dist/|tests/checks/|tests/frontend/|package(-lock)?\.json$)'
       - id: pytest
-        name: pytest
-        entry: env -u PYTHONPATH -u PYTHONHOME uv run --locked --extra test pytest -q
+        name: Python test suite
+        entry: uv --no-config run --locked --extra test python -I -m pytest -q
         language: system
+        stages: [pre-push]
         pass_filenames: false
-      - id: frontend-runtime
-        name: frontend runtime tests
-        entry: npm test
-        language: system
-        pass_filenames: false
-        files: ^(dashboard/dist/.*\.js|tests/frontend/|package(-lock)?\.json)
+        always_run: true

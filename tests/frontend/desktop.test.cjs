@@ -508,9 +508,7 @@ test("Instructions opens the first prompt section for a developer message at ind
     analysis: {
       composition: {
         total_characters: 14,
-        parts: [
-          { key: "instructions", label: "Instructions", characters: 14, message_indices: [1] },
-        ],
+        parts: [{ key: "instructions", label: "Instructions", characters: 14, message_indices: [1] }],
       },
       prompt_sections: [
         { ...detail.analysis.prompt_sections[0], message_index: 1, content: "Follow policy." },

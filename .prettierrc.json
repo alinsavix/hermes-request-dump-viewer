@@ -1,0 +1,9 @@
+{
+  "endOfLine": "auto",
+  "overrides": [
+    {
+      "files": ["ui/**", "tests/checks/**", "tests/frontend/desktop.test.cjs"],
+      "options": { "printWidth": 105 }
+    }
+  ]
+}

@@ -211,7 +211,7 @@ def test_redacted_detail_masks_common_credentials_and_sensitive_url_parameters()
         data = json.loads(path.read_text(encoding="utf-8"))
         data["request"]["url"] = "https://example.test/v1?api_key=url-api-secret&access_token=url-token-secret&view=full"
         data["request"]["body"]["credentials"] = {key: f"secret-{index}" for index, key in enumerate(secret_keys)}
-        data["request"]["body"]["messages"][0]["metadata"] = {"password": "message-secret"}
+        data["request"]["body"]["messages"][0]["metadata"] = {"password": "message-secret"}  # pragma: allowlist secret (synthetic)
         path.write_text(json.dumps(data), encoding="utf-8")
         with patch.object(api, "get_hermes_home", return_value=root):
             detail = api.get_dump(path.name)
@@ -263,7 +263,7 @@ def test_raw_download_rejects_dump_symlinks():
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         outside = root / "outside.json"
-        outside.write_text('{"secret":"escape"}', encoding="utf-8")
+        outside.write_text('{"secret":"escape"}', encoding="utf-8")  # pragma: allowlist secret (synthetic)
         sessions = root / "sessions"
         sessions.mkdir()
         link = sessions / "request_dump_escape.json"
