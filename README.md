@@ -1,6 +1,6 @@
 # Hermes Request Dump Viewer
 
-A Hermes Agent plugin for inspecting captured LLM request dumps in the Hermes web dashboard. If you want to see the *exact* back-and-forth between your clanker and your LLM provider, including the system prompt and tool calls, this is the tool for you!
+A Hermes Agent plugin for inspecting captured LLM request dumps in Hermes Desktop or the web dashboard. If you want to see the *exact* back-and-forth between your clanker and your LLM provider, including the system prompt and tool calls, this is the tool for you!
 
 Features, all available in the **Request Dumps** dashboard tab:
 - Adds a real-time toggle for capturing LLM requests (equivalent to setting HERMES_DUMP_REQUESTS=true)
@@ -45,7 +45,18 @@ The plugin is opt-in. Verify that it is enabled:
 hermes plugins
 ```
 
-## Usage
+## Hermes Desktop
+
+The installed package includes a native **Request Dumps** workspace page, not an embedded dashboard. Enable the agent plugin for the selected agent, then use the Desktop Plugins manager to rescan and enable **Request Dumps** separately. Open it from the sidebar or search for **Open Request Dumps** in the command palette. No separate web dashboard is needed. Desktop needs a build with the unified plugin SDK, `ctx.rest`, React Query and `ctx.files`.
+
+- Use **Sessions** to show or hide the filterable list. Select a numbered bar to inspect a snapshot. Bar height represents estimated tokens; the header shows the change from the preceding request. **Diff** compares messages against that request, not a measurement of cache hits.
+- In **Overview**, select a source, prompt section, schema or warning to inspect it. **Messages** indents each turn under its user prompt. **Group results** places results directly below the matching call, retaining original message numbers and JSONPaths. Choose **Request order** to see the original sequence. Open a message once to see its arguments. Expanded results show the original call without a separate navigation button. Prompt map includes both system and developer instructions, including structured text blocks. Use role filters or Enter / Shift+Enter to open matching rows. The stored session outcome is separate from the provider request. **Details** includes redacted request metadata, options, response and error information.
+- **Capture** shows the requested setting, not gateway acknowledgement. Enable it only briefly, send a message, then **Refresh** and stop capture. The hook needs to run in the gateway process: an isolated plugin host cannot change the gateway environment.
+- Exports use Desktop’s folder picker and never overwrite files. Folder grants can be revoked in the plugin manager. Raw export reads the original dump only after confirmation. **Delete all dumps** affects all matching files for that agent, not just filtered rows.
+
+For development, edit `ui/desktop.mjs` and `ui/desktop.css`. Run `npm run build:desktop` to regenerate the checked-in `desktop/plugin.js` (including shared dashboard renderers), then `npm test` with Node 24. Desktop loads an app-level copy; rescan after editing an installed package. No build step is needed for users.
+
+## Web dashboard usage
 
 Open the **Request Dumps** tab in the Hermes web dashboard. Capture is disabled
 at gateway startup. Turn on **Preflight capture** only when investigating a

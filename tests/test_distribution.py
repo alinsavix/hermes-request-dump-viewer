@@ -33,7 +33,17 @@ def test_sdist_includes_complete_locked_test_inputs(tmp_path):
     assert len(archives) == 1
     with tarfile.open(archives[0]) as archive:
         members = {member.name.split("/", 1)[-1]: member for member in archive.getmembers() if member.isfile()}
-        required = {"pyproject.toml", "uv.lock", "package.json", "package-lock.json", "tests/frontend/diff.test.cjs"}
+        required = {
+            "pyproject.toml",
+            "uv.lock",
+            "package.json",
+            "package-lock.json",
+            "tests/frontend/diff.test.cjs",
+            "desktop/plugin.js",
+            "ui/desktop.mjs",
+            "ui/desktop.css",
+            "ui/build.mjs",
+        }
         assert required <= members.keys(), f"Source archive is missing test inputs: {sorted(required - members.keys())}"
         for name in required:
             stream = archive.extractfile(members[name])

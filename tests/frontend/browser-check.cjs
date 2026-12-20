@@ -129,6 +129,45 @@ const diff = {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
+    // Desktop themes may deliberately leave workspace surfaces transparent.
+    // A modal must occlude the text behind it, including with translucent tokens.
+    const modalPage = await browser.newPage();
+    await modalPage.setContent(`
+      <div class="rdv-desktop" style="height: 100vh">
+        <div style="margin:auto">No request dumps yet</div>
+        <dialog role="alertdialog">Capture provider requests?</dialog>
+      </div>`);
+    await modalPage.addStyleTag({ path: path.join(plugin, "ui/desktop.css") });
+    const modal = modalPage.locator("dialog");
+    await modal.evaluate((node) => node.showModal());
+    for (const [scheme, color] of [
+      ["light", "transparent"],
+      ["dark", "rgb(50 50 50 / 15%)"],
+    ]) {
+      await modalPage.evaluate(
+        ([scheme, color]) => {
+          document.documentElement.style.colorScheme = scheme;
+          document.body.style.setProperty("--ui-bg-primary", color);
+        },
+        [scheme, color],
+      );
+      const behind = modalPage.locator(".rdv-desktop > div");
+      const first = await modal.screenshot();
+      await behind.evaluate((node) => {
+        node.style.visibility = "hidden";
+      });
+      assert.ok(
+        first.equals(await modal.screenshot()),
+        `Desktop dialog shows underlying text in ${scheme} mode`,
+      );
+      await behind.evaluate((node) => {
+        node.style.visibility = "visible";
+      });
+    }
+    await modalPage.close();
+    console.log(
+      "Chrome PASS: Desktop confirmations obscure background text in light and dark themes.",
+    );
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
     });

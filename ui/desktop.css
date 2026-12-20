@@ -1,0 +1,688 @@
+/* Scoped to this route, including native controls. */
+.rdv-desktop {
+  --fg: var(--ui-text-primary, var(--foreground));
+  --muted: var(--ui-text-secondary, var(--muted-foreground));
+  --accent: var(--ui-accent, var(--primary));
+  --rule: var(--ui-stroke-secondary, var(--border));
+  --soft: color-mix(in srgb, var(--fg) 5%, transparent);
+  --tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  --warn: var(--ui-warning, var(--accent));
+  --bad: var(--ui-danger, var(--destructive, var(--warn)));
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  container: viewer / inline-size;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  overflow-wrap: anywhere;
+  & * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  & button,
+  & input,
+  & select {
+    font: inherit;
+    color: inherit;
+    padding: 5px 9px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: transparent;
+  }
+  & button,
+  & summary {
+    cursor: pointer;
+  }
+  & button {
+    white-space: nowrap;
+    font-size: 12px;
+    text-align: center;
+  }
+  & button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  & button:hover:not(:disabled),
+  & summary:hover {
+    background: var(--soft);
+    color: var(--fg);
+  }
+  & :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  & strong,
+  & b,
+  & h3 {
+    font-weight: 600;
+  }
+  & h3,
+  & h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+  & small,
+  & .rdv-analysis-note,
+  & .rdv-diff-meta {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  & .clip {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  & .toolbar,
+  & .heading,
+  & .actions,
+  & .rdv-item-actions,
+  & .line,
+  & .filters,
+  & .tabs {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 9px 14px;
+  }
+  & .toolbar,
+  & .heading,
+  & .tabs,
+  & .timeline {
+    border-bottom: 1px solid var(--rule);
+  }
+  & .toolbar strong {
+    font-size: 16px;
+    letter-spacing: -0.03em;
+  }
+  & .toolbar [aria-expanded="true"] {
+    background: var(--tint);
+    color: var(--accent);
+    border-color: transparent;
+  }
+  & .spacer {
+    flex: 1;
+  }
+  & .delete {
+    color: var(--bad);
+    border-color: transparent;
+  }
+  & .heading {
+    gap: 6px;
+    padding-block: 6px;
+  }
+  & .heading strong {
+    max-width: 40%;
+  }
+  & .heading button,
+  & .actions button {
+    color: var(--muted);
+    border-color: transparent;
+    padding: 3px 6px;
+  }
+  & .heading .filename {
+    text-align: left;
+    flex: 1 1 120px;
+    font:
+      11px ui-monospace,
+      monospace;
+  }
+  & .rdv-error,
+  & .warning {
+    padding: 7px 12px;
+    background: var(--tint);
+    color: var(--warn);
+    font-size: 12px;
+    white-space: normal;
+  }
+  & .rdv-error {
+    color: var(--bad);
+  }
+  & .empty {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 42px 20px;
+    text-align: center;
+    margin: auto;
+  }
+  & .empty strong {
+    font-size: 18px;
+  }
+  & .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 260px;
+    overflow: hidden;
+  }
+  & .right,
+  & main,
+  & aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+  }
+  & .right {
+    container: inspector / inline-size;
+    overflow: auto;
+  }
+  & aside {
+    flex: 0 0 auto;
+    width: clamp(218px, 23cqw, 340px);
+    border-right: 1px solid var(--rule);
+    padding: 12px 10px;
+    gap: 10px;
+    resize: horizontal;
+    max-width: 45%;
+    min-width: 180px;
+    overflow: hidden;
+  }
+  & aside input {
+    width: 100%;
+    padding: 7px 9px;
+  }
+  & .sessions {
+    overflow: auto;
+  }
+  & .sessions button {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    text-align: left;
+    white-space: normal;
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 5px;
+    border-color: transparent;
+  }
+  & .sessions button[aria-current="true"] {
+    background: var(--tint);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  & .sessions button strong {
+    font-size: 13px;
+  }
+  & .sessions button small {
+    font-size: 11px;
+  }
+  & .sessions button :nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+  & .sessions button span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-bottom: 4px;
+  }
+  & .line {
+    padding-block: 7px 0;
+  }
+  & .line button {
+    font-size: 18px;
+    line-height: 20px;
+    padding: 0 7px;
+  }
+  & .line .warning {
+    padding: 1px 5px;
+  }
+  & .strip {
+    display: flex;
+    gap: 3px;
+    overflow: auto;
+    padding: 5px 14px;
+  }
+  & .strip button {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: end;
+    align-items: center;
+    min-width: 26px;
+    gap: 2px;
+    padding: 4px 5px 1px;
+    border: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  & .strip i {
+    display: block;
+    width: 100%;
+    background: currentColor;
+    opacity: 0.45;
+    border-radius: 2px;
+  }
+  & .strip button.compressed {
+    box-shadow: inset 0 -2px var(--warn);
+  }
+  & .strip [aria-current="true"] {
+    color: var(--accent);
+    background: var(--tint);
+    font-weight: 700;
+  }
+  & .strip [aria-current="true"] i {
+    opacity: 1;
+  }
+  & .tabs {
+    gap: 4px;
+    padding: 0 10px;
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  & .tabs button {
+    flex: none;
+    border: none;
+    border-radius: 0;
+    color: var(--muted);
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  & .tabs [aria-pressed="true"] {
+    box-shadow: inset 0 -2px var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  & .actions {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+  & .rdv-item-actions {
+    gap: 6px;
+    padding: 5px 0 9px;
+  }
+  & .rdv-item-actions button {
+    color: var(--fg);
+    border: 1px solid color-mix(in srgb, var(--fg) 26%, transparent);
+    background: var(--soft);
+    padding: 4px 9px;
+    font-weight: 500;
+  }
+  & .rdv-item-actions button:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--tint);
+  }
+  & .rdv-call + .rdv-call {
+    border-top: 1px solid var(--rule);
+    margin-top: 10px;
+    padding-top: 6px;
+  }
+  & .rdv-scroll {
+    flex: 1;
+    min-height: 140px;
+    overflow: auto;
+    padding: 10px 16px 32px;
+    overscroll-behavior: contain;
+  }
+  & .overview {
+    display: grid;
+    gap: 18px;
+    padding-top: 6px;
+  }
+  & .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 14px;
+  }
+  & .metric strong {
+    display: block;
+    font-size: clamp(18px, 3.2cqw, 28px);
+    letter-spacing: -0.04em;
+    line-height: 1.25;
+  }
+  & .metric:first-child strong,
+  & a,
+  & .rdv-link,
+  & .rdv-diff-request-link {
+    color: var(--accent);
+  }
+  & .bar {
+    display: flex;
+    overflow: hidden;
+    height: 10px;
+    border-radius: 4px;
+    margin: 12px 0;
+  }
+  & .part i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    margin-right: 8px;
+  }
+  & .overview i {
+    background: var(--accent);
+  }
+  & .overview .instructions {
+    background: var(--ui-info, var(--muted));
+  }
+  & .overview .current_user {
+    background: var(--ui-danger, var(--fg));
+  }
+  & .overview .tools {
+    background: var(--ui-success, color-mix(in srgb, var(--accent), var(--muted)));
+  }
+  & .overview .options {
+    background: var(--rule);
+  }
+  & .part,
+  & .rank {
+    display: grid;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    border-radius: 4px;
+    padding: 7px 5px;
+    font-size: 13px;
+    text-align: right;
+    white-space: normal;
+  }
+  & .part {
+    grid-template-columns: 2.2fr 0.8fr 1fr 1fr;
+  }
+  & .part > *:first-child,
+  & .rank > *:first-child {
+    text-align: left;
+  }
+  & .legend {
+    padding-block: 2px;
+  }
+  & .overview section > small {
+    display: block;
+    margin-top: 8px;
+  }
+  & .rankings,
+  & .rdv-diff-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+  }
+  & .rank {
+    grid-template-columns: 1fr auto;
+    border-top: 1px solid var(--rule);
+    border-radius: 0;
+  }
+  & .rank:hover,
+  & .part:hover {
+    color: var(--accent);
+    background: var(--tint);
+  }
+  & .filters {
+    padding: 0 0 10px;
+  }
+  & .rdv-order {
+    display: inline-flex;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    padding: 2px;
+  }
+  & .rdv-order button {
+    color: var(--muted);
+    border: none;
+    border-radius: 4px;
+    padding: 4px 8px;
+  }
+  & .rdv-order button[aria-pressed="true"] {
+    background: var(--tint);
+    font-weight: 600;
+    color: var(--accent);
+  }
+  & .filters input {
+    flex: 1 1 140px;
+  }
+  & select option {
+    background: var(--ui-bg-primary, Canvas);
+    color: var(--fg);
+  }
+  & details {
+    border-bottom: 1px solid var(--rule);
+  }
+  & summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 9px 6px;
+  }
+  & summary:before {
+    content: "›";
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1;
+  }
+  & details[open] > summary:before {
+    transform: rotate(90deg);
+  }
+  & details[open] > summary {
+    background: var(--soft);
+  }
+  & .rdv-message-preview,
+  & .rdv-diff-preview,
+  & .entries summary span {
+    flex: 1 1 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  & .rdv-message > summary > small:first-child {
+    min-width: 3ch;
+  }
+  & .rdv-role {
+    min-width: 9ch;
+  }
+  & .rdv-role,
+  & .rdv-diff-status,
+  & .rdv-change {
+    font-weight: 600;
+    font-size: 12px;
+  }
+  & [data-speaker="user"],
+  & [data-speaker="assistant"],
+  & .rdv-outcome-message {
+    border-left: 2px solid var(--accent);
+    background: var(--tint);
+  }
+  & [data-speaker="assistant"],
+  & .rdv-outcome-message {
+    border-left-color: var(--ui-success, var(--muted));
+    background: var(--soft);
+  }
+  & .messages {
+    --step: clamp(12px, 2.6cqw, 24px);
+  }
+  & .rdv-message[data-depth="1"],
+  & .rdv-message[data-depth="2"] {
+    margin-inline-start: var(--step);
+    position: relative;
+  }
+  & .rdv-message[data-depth="2"] {
+    margin-inline-start: calc(2 * var(--step));
+  }
+  & .rdv-message[data-prompt]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0 -1px;
+    inset-inline-start: calc(-0.65 * var(--step));
+    border-inline-start: 1px solid var(--rule);
+  }
+  & .rdv-message[data-prompt][data-depth="2"]::before {
+    inset-inline-start: calc(-1.65 * var(--step));
+  }
+  & .rdv-message[data-depth="2"]::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: calc(-0.65 * var(--step));
+    width: calc(0.65 * var(--step));
+    height: 18px;
+    border-inline-start: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    border-end-start-radius: 5px;
+  }
+  & .rdv-origin {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 9px;
+    margin-bottom: 8px;
+    background: var(--soft);
+    border-inline-start: 2px solid var(--accent);
+  }
+  & .rdv-origin strong {
+    flex: none;
+  }
+  & .rdv-origin code {
+    max-height: 9em;
+    overflow: auto;
+  }
+  & .rdv-message-body,
+  & .rdv-tool-data,
+  & .rdv-diff-content,
+  & .rdv-node-body,
+  & .rdv-diff-group > .rdv-diff-row {
+    padding: 8px 12px;
+  }
+  & .rdv-outcome-note {
+    display: flex;
+    flex-direction: column;
+  }
+  & pre,
+  & code {
+    font:
+      12px/1.55 ui-monospace,
+      monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: auto;
+    margin: 0;
+    user-select: text;
+  }
+  & .rdv-content,
+  & .rdv-json {
+    padding: 10px;
+    background: var(--soft);
+  }
+  & dl,
+  & dd {
+    margin: 0;
+  }
+  & dt {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  & .rdv-field {
+    padding: 5px 8px;
+    border-left: 1px solid var(--rule);
+  }
+  & .rdv-field.is-simple {
+    display: grid;
+    grid-template-columns: minmax(86px, 25%) 1fr;
+    gap: 10px;
+  }
+  & .is-complex > dd {
+    margin: 5px 0 0 6px;
+  }
+  & dialog {
+    margin: auto;
+    width: min(430px, 90%);
+    /* Desktop workspace colors can be transparent. Pair opaque system colors
+       so only the backdrop dims the page, including in dark mode. */
+    --fg: CanvasText;
+    --muted: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    padding: 22px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+  }
+  & dialog::backdrop {
+    background: color-mix(in srgb, CanvasText 35%, transparent);
+  }
+  & dialog .actions {
+    justify-content: end;
+    margin-top: 15px;
+  }
+  & dialog .actions button {
+    padding: 6px 12px;
+    border-color: color-mix(in srgb, CanvasText 25%, Canvas);
+  }
+  & dialog .actions .warning {
+    font-weight: 600;
+    color: CanvasText;
+    border-color: var(--accent);
+  }
+  @container viewer (width < 790px) {
+    & aside {
+      flex: 1;
+      max-width: none;
+      resize: none;
+    }
+    & .toolbar > small {
+      display: none;
+    }
+  }
+  @container viewer (width < 540px) {
+    & .toolbar,
+    & .heading {
+      gap: 4px;
+      padding: 6px;
+    }
+    & .toolbar strong {
+      font-size: 13px;
+    }
+    & .tabs {
+      flex-wrap: wrap;
+    }
+    & .tabs button {
+      font-size: 12px;
+      padding: 6px 4px;
+    }
+    & .heading .filename {
+      flex-basis: 100%;
+    }
+    & .heading strong {
+      max-width: 100%;
+    }
+  }
+  @container inspector (width < 570px) {
+    & .rdv-scroll {
+      padding-inline: 10px;
+    }
+    & .rankings,
+    & .rdv-diff-pair {
+      grid-template-columns: 1fr;
+    }
+    & .part {
+      grid-template-columns: 1.5fr 0.8fr 1fr 1fr;
+      font-size: 12px;
+      gap: 5px;
+    }
+    & .metrics {
+      grid-template-columns: 1fr 1fr;
+    }
+    & .tabs {
+      flex-wrap: wrap;
+    }
+    & .tabs button {
+      padding: 7px 5px;
+    }
+    & .rdv-message-preview {
+      flex-basis: 100%;
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+}

@@ -132,6 +132,7 @@ jobs:
               "dashboard/manifest.json",
               "dashboard/dist/index.js",
               "dashboard/dist/style.css",
+              "desktop/plugin.js",
           }
           missing = required - names
           assert not missing, f"wheel is missing: {sorted(missing)}"

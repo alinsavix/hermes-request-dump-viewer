@@ -622,3 +622,36 @@ def test_responses_instructions_and_input_get_composition_and_prompt_map():
     assert parts["history"]["message_indices"] == [1, 2]
     assert parts["current_user"]["message_indices"] == [3]
     assert [section["title"] for section in analysis["prompt_sections"]] == ["Core instructions", "Tool-use enforcement"]
+
+
+@pytest.mark.parametrize(
+    "field,role,block_type",
+    [("input", "developer", "input_text"), ("messages", "developer", "text"), ("messages", "system", "text")],
+)
+def test_prompt_map_reads_instruction_blocks_without_counting_them_as_history(field, role, block_type):
+    body = {
+        field: [
+            {"role": "user", "content": "Old prompt"},
+            {
+                "type": "message",
+                "role": role,
+                "content": [
+                    {"type": block_type, "text": "Core policy.\n# Skills\nUse the catalog."},
+                    {"type": block_type, "text": "# Execution discipline\nVerify results."},
+                ],
+            },
+            {"role": "user", "content": "# Not instructions\nQuestion"},
+        ]
+    }
+    messages = api._normalized_messages(body)
+    analysis = api._analyze_request(body, messages)
+    assert [(s["message_index"], s["title"], s["content"]) for s in analysis["prompt_sections"]] == [
+        (1, "Core instructions", "Core policy."),
+        (1, "Skills", "Use the catalog."),
+        (1, "Execution discipline", "Verify results."),
+    ]
+    parts = {part["key"]: part["message_indices"] for part in analysis["composition"]["parts"]}
+    assert parts["instructions"] == [1]
+    assert parts["history"] == [0]
+    assert parts["current_user"] == [2]
+    assert messages[1]["content"] == body[field][1]["content"]
