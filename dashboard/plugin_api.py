@@ -517,6 +517,10 @@ def _prompt_category(title: str) -> str:
     value = title.casefold()
     if value == "core instructions":
         return "Core prompt"
+    if value == "project context" or _PROMPT_CONTEXT_FILE_RE.match(f"## {title}"):
+        return "Project context"
+    if value.startswith("plugin context:"):
+        return "Plugin context"
     if "memory" in value and "tool" not in value:
         return "Persistent memory"
     if "user profile" in value:
@@ -563,13 +567,74 @@ def _prompt_text(content: Any) -> str:
     return "\n".join(lines)
 
 
+_PROMPT_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
+_PROMPT_BARE_TITLE_RE = re.compile(
+    r"^(MEMORY \(your personal notes\)|USER PROFILE \(who the user is\)|Current Session Context)(?:\s+\[[^\]]+\])?\s*$",
+    re.IGNORECASE,
+)
+# Hermes frames each built-in memory block (MEMORY.md / USER.md) with a rule of
+# box-drawing characters above and below the title line.
+_PROMPT_MEMORY_RULE_RE = re.compile(r"^═{10,}\s*$")
+# Project context files are rendered as ``## <label>`` where the label is the
+# file name or its path relative to the working directory.
+_PROMPT_CONTEXT_FILE_RE = re.compile(
+    r"^##\s+((?:.*[\\/])?(?:AGENTS\.override\.md|AGENTS\.md|agents\.md|CLAUDE\.md|claude\.md|"
+    r"\.hermes\.md|HERMES\.md|\.cursorrules|[^\\/]+\.mdc))\s*$"
+)
+# Hermes-generated headings that can follow a context file. A file's own
+# headings stay inside its entry; these mark where the file ends.
+_PROMPT_HERMES_HEADINGS = frozenset(
+    {"project context", "skills", "skills (mandatory)", "pruned skills", "hermes runtime environment"}
+)
+# SOUL.md (or the default identity) is the unheaded first block of the system
+# prompt. Hermes always places this help paragraph directly after it.
+_PROMPT_HELP_GUIDANCE_PREFIX = "For help with Hermes Agent itself"
+_PROMPT_WORKSPACE_PREFIX = "Workspace (snapshot at session start"
+_PROMPT_SESSION_PREFIXES = ("Active Hermes profile:", "Conversation started:")
+_PROMPT_SESSION_TITLE = "Session context"
+# Plugin system-prompt sections: a start/end container holding one
+# ``## Plugin Context: <id>`` block per plugin, each with a length marker.
+_PROMPT_PLUGIN_START = "<!-- hermes-plugin-sections:start -->"
+_PROMPT_PLUGIN_END = "<!-- hermes-plugin-sections:end -->"
+_PROMPT_PLUGIN_HEADING_RE = re.compile(r"^## (Plugin Context: [a-z0-9][a-z0-9._-]{0,127})\s*$")
+_PROMPT_PLUGIN_CHARS_RE = re.compile(r"^<!-- hermes-plugin-section-chars:\d+ -->\s*$")
+
+
+def _default_agent_identity() -> str | None:
+    """Hermes's built-in identity, used when SOUL.md is missing; None outside Hermes."""
+    try:
+        from agent.prompt_builder import DEFAULT_AGENT_IDENTITY
+    except Exception:
+        return None
+    return DEFAULT_AGENT_IDENTITY if isinstance(DEFAULT_AGENT_IDENTITY, str) else None
+
+
+def _identity_split(lines: list[str]) -> int:
+    """Index of the help paragraph that ends the SOUL.md slot, or 0 if not found."""
+    for index, line in enumerate(lines):
+        if line.startswith(_PROMPT_HELP_GUIDANCE_PREFIX):
+            if index > 0 and not lines[index - 1].strip() and any(value.strip() for value in lines[:index]):
+                return index
+            return 0
+    return 0
+
+
+def _identity_title(content: str) -> str:
+    default = _default_agent_identity()
+    if default and content.strip() == default.strip():
+        # Hermes uses this text when SOUL.md is absent; a seeded SOUL.md can match it exactly.
+        return "SOUL.md / default identity"
+    return "SOUL.md"
+
+
 def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Split system/instructions messages into recognizable injected sections."""
-    heading = re.compile(r"^#{1,6}\s+(.+?)\s*$")
-    bare = re.compile(
-        r"^(MEMORY \(your personal notes\)|USER PROFILE \(who the user is\)|Current Session Context)(?:\s+\[[^\]]+\])?\s*$",
-        re.IGNORECASE,
-    )
+    """Split system/instructions messages into recognizable injected sections.
+
+    Each injected file (SOUL.md, AGENTS.md and other project context files,
+    MEMORY.md, USER.md) gets one entry, even when the file has its own headings.
+    """
+    heading = _PROMPT_HEADING_RE
+    bare = _PROMPT_BARE_TITLE_RE
     sections: list[dict[str, Any]] = []
 
     def append_section(title: str, lines: list[str], message_index: int) -> None:
@@ -588,21 +653,50 @@ def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
 
+    first_instruction = True
     for message_index, message in enumerate(messages):
         if message.get("role") not in _INSTRUCTION_ROLES:
             continue
-        content = _prompt_text(message.get("content"))
+        lines = _prompt_text(message.get("content")).splitlines()
+        start = 0
+        if first_instruction:
+            first_instruction = False
+            start = _identity_split(lines)
+            if start:
+                identity = lines[:start]
+                append_section(_identity_title("\n".join(identity)), identity, message_index)
         current_title = "Core instructions"
         current_lines: list[str] = []
-        for line in content.splitlines():
+        # Inside a project context file or plugin section, the source's own
+        # headings stay in its entry. Memory blocks still end at a heading so
+        # an external memory provider's block is not credited to USER.md.
+        in_file = False
+        for index in range(start, len(lines)):
+            line = lines[index]
+            if _PROMPT_MEMORY_RULE_RE.match(line):
+                neighbours = (lines[index - 1] if index else "", lines[index + 1] if index + 1 < len(lines) else "")
+                if any(bare.match(value) for value in neighbours):
+                    continue  # frame of a memory block, not content of the previous section
+            if _PROMPT_PLUGIN_CHARS_RE.match(line):
+                continue
+            file_match = _PROMPT_CONTEXT_FILE_RE.match(line) or _PROMPT_PLUGIN_HEADING_RE.match(line)
             heading_match = heading.match(line)
             bare_match = bare.match(line)
-            if heading_match or bare_match:
-                append_section(current_title, current_lines, message_index)
-                current_title = (heading_match.group(1) if heading_match else bare_match.group(1)).strip()
-                current_lines = []
+            if line.strip() in (_PROMPT_PLUGIN_START, _PROMPT_PLUGIN_END):
+                title, keep_line, next_in_file = "Injected instructions", False, False
+            elif file_match or bare_match:
+                title, keep_line, next_in_file = (file_match or bare_match).group(1).strip(), False, bool(file_match)
+            elif line.startswith(_PROMPT_WORKSPACE_PREFIX):
+                title, keep_line, next_in_file = "Workspace snapshot", True, False
+            elif line.startswith(_PROMPT_SESSION_PREFIXES) and current_title != _PROMPT_SESSION_TITLE:
+                title, keep_line, next_in_file = _PROMPT_SESSION_TITLE, True, False
+            elif heading_match and not (in_file and heading_match.group(1).strip().casefold() not in _PROMPT_HERMES_HEADINGS):
+                title, keep_line, next_in_file = heading_match.group(1).strip(), False, False
             else:
                 current_lines.append(line)
+                continue
+            append_section(current_title, current_lines, message_index)
+            current_title, current_lines, in_file = title, [line] if keep_line else [], next_in_file
         append_section(current_title, current_lines, message_index)
     return sections
 
