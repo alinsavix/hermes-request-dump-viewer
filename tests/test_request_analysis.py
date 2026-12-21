@@ -632,6 +632,92 @@ def test_prompt_map_keeps_each_context_file_whole_and_memory_blocks_clean():
     )
 
 
+def test_anthropic_top_level_system_string_is_folded_into_instructions():
+    body = {
+        "model": "claude-test",
+        "system": f"{SOUL_TEXT}\n\n{HELP_TEXT}\n\n# Finishing the job\nFinish.",
+        "messages": [
+            {"role": "user", "content": "Earlier"},
+            {"role": "assistant", "content": "Reply"},
+            {"role": "user", "content": "Latest"},
+        ],
+        "max_tokens": 10,
+    }
+    messages = api._normalized_messages(body)
+    assert messages[0] == {"role": "system", "content": body["system"], "_request_field": "system"}
+    analysis = api._analyze_request(body, messages)
+    assert [s["title"] for s in analysis["prompt_sections"]] == ["SOUL.md", "Core instructions", "Finishing the job"]
+    assert {s["message_index"] for s in analysis["prompt_sections"]} == {0}
+    parts = {part["key"]: part for part in analysis["composition"]["parts"]}
+    assert parts["instructions"]["message_indices"] == [0]
+    assert parts["history"]["message_indices"] == [1, 2]
+    assert parts["current_user"]["message_indices"] == [3]
+    assert api._body_options(body) == {"model": "claude-test", "max_tokens": 10}
+
+
+def test_anthropic_oauth_system_blocks_keep_the_claude_code_prefix_out_of_soul_md():
+    system = [
+        {"type": "text", "text": "You are Claude Code, Anthropic's official CLI for Claude."},
+        {
+            "type": "text",
+            "text": (
+                "You are Claude Code, built by Anthropic.\n\n"
+                "For help with Claude Code itself — read the docs.\n\n# Finishing the job\nFinish."
+            ),
+            "cache_control": {"type": "ephemeral"},
+        },
+        {"type": "text", "text": "## Skills\nUse skills."},
+    ]
+    body = {"system": system, "messages": [{"role": "user", "content": "Hi"}]}
+    messages = api._normalized_messages(body)
+    assert messages[0]["content"] == system
+    with patch.object(api, "_default_agent_identity", return_value="You are Hermes Agent, built by Nous Research."):
+        sections = api._prompt_sections(messages)
+    assert [(s["title"], s["content"]) for s in sections] == [
+        ("System prefix", "You are Claude Code, Anthropic's official CLI for Claude."),
+        ("SOUL.md / default identity", "You are Claude Code, built by Anthropic."),
+        ("Core instructions", "For help with Claude Code itself — read the docs."),
+        ("Finishing the job", "Finish."),
+        ("Skills", "Use skills."),
+    ]
+
+
+def test_bedrock_system_text_blocks_without_type_feed_the_prompt_map():
+    body = {
+        "system": [{"text": f"{SOUL_TEXT}\n\n{HELP_TEXT}"}, {"cachePoint": {"type": "default"}}],
+        "messages": [{"role": "user", "content": [{"text": "Hi"}]}],
+        "inferenceConfig": {"maxTokens": 10},
+    }
+    messages = api._normalized_messages(body)
+    sections = api._prompt_sections(messages)
+    assert [(s["title"], s["content"]) for s in sections] == [("SOUL.md", SOUL_TEXT), ("Core instructions", HELP_TEXT)]
+    assert api._body_options(body) == {"inferenceConfig": {"maxTokens": 10}}
+
+
+@pytest.mark.parametrize("system", [None, "", []])
+def test_empty_top_level_system_adds_no_message(system):
+    body = {"system": system, "messages": [{"role": "user", "content": "Hi"}]}
+    assert [m["role"] for m in api._normalized_messages(body)] == ["user"]
+    assert "system" in api._body_options(body)
+
+
+def test_dump_detail_moves_top_level_system_from_options_to_messages(tmp_path):
+    hermes_home = tmp_path / "home"
+    (hermes_home / "sessions").mkdir(parents=True)
+    dump = {
+        "timestamp": "2026-12-20T00:00:00",
+        "session_id": "s",
+        "request": {"body": {"model": "m", "system": "Persona.", "messages": [{"role": "user", "content": "Hi"}]}},
+    }
+    name = "request_dump_s_20261220_000000_000000.json"
+    (hermes_home / "sessions" / name).write_text(json.dumps(dump), encoding="utf-8")
+    with patch.object(api, "get_hermes_home", return_value=hermes_home):
+        detail = api.get_dump(name)
+    assert detail["request"]["body_options"] == {"model": "m"}
+    assert detail["messages"][0]["_request_field"] == "system"
+    assert detail["meta"]["message_count"] == 2
+
+
 def test_tool_flow_pairs_results_and_reports_missing_and_orphaned_results():
     body = sample_body()
     messages = api._normalized_messages(body)

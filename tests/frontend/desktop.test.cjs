@@ -342,6 +342,20 @@ test("collapsed headers show terminal commands and plain text from provider cont
   assert.match(previews[2], /pytest tests\/orbit.py.*success.*1.50 s/);
 });
 
+test("a folded top-level system prompt is labelled in Messages", async (t) => {
+  const a = await mount(t, (url) =>
+    url === "/dumps/" + meta.file
+      ? {
+          ...detail,
+          messages: [{ role: "system", content: "Persona.", _request_field: "system" }, message("Hi")],
+        }
+      : undefined,
+  );
+  await a.click(/^Messages/);
+  assert.match(messageRow(0).textContent, /Top-level system/);
+  assert.doesNotMatch(messageRow(1).textContent, /Top-level system/);
+});
+
 test("an empty agent does not offer an inert session list or deletion", async (t) => {
   const a = await mount(t, (url) => (url === "/dumps" ? { items: [], dump_count: 0 } : undefined));
   assert.match(a.body(), /No request dumps yet/);
