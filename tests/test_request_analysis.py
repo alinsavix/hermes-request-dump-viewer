@@ -111,6 +111,86 @@ def test_dump_messages_include_matching_persisted_timestamps():
     assert [message["state_message_id"] for message in detail["messages"][1:]] == [1, 2, 3]
 
 
+def test_compression_summary_is_found_after_compaction_rewrites_display_order():
+    # Compaction archives the originals and writes the kept messages again.
+    # Rewritten rows take their original display slots, but some (here the
+    # tool result) keep their own id, so display order no longer matches
+    # what the model saw. Matching must follow insertion order like Hermes.
+    call = {"id": "call-x", "function": {"name": "lookup", "arguments": "{}"}}
+    messages = [
+        {"role": "system", "content": "Injected prompt"},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call-x", "content": "pruned output"},
+        {"role": "assistant", "content": "Summary of earlier turns"},
+        {"role": "user", "content": "Next"},
+    ]
+    rows = [
+        # id, role, content, tool_calls, tool_call_id, timestamp, active, compacted, summary, display_order
+        (1, "user", "Hello", None, None, 1.0, 0, 1, 0, 1),
+        (2, "assistant", "", json.dumps([call]), None, 2.0, 0, 1, 0, 2),
+        (3, "user", "Old turn", None, None, 3.0, 0, 1, 0, 3),
+        (4, "assistant", "Old reply", None, None, 4.0, 0, 1, 0, 4),
+        (5, "user", "Hello", None, None, 1.0, 1, 0, 0, 1),
+        (6, "assistant", "", json.dumps([call]), None, 2.0, 1, 0, 0, 2),
+        (7, "tool", "pruned output", None, "call-x", 5.0, 1, 0, 0, 7),
+        (8, "assistant", "Summary of earlier turns", None, None, 6.0, 1, 0, 1, 3),
+        (9, "user", "Next", None, None, 7.0, 1, 0, 0, 9),
+    ]
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        dump = _write_dump(
+            root,
+            "request_dump_rewritten.json",
+            session_id="rewritten",
+            timestamp="1970-01-01T00:00:10Z",
+            messages=messages,
+            mtime=10,
+        )
+        with closing(sqlite3.connect(root / "state.db")) as db, db:
+            db.executescript(
+                "CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, "
+                "tool_calls TEXT, tool_name TEXT, tool_call_id TEXT, timestamp REAL, active INTEGER, "
+                "compacted INTEGER, _compressed_summary INTEGER, display_order INTEGER);"
+            )
+            db.executemany("INSERT INTO messages VALUES (?, 'rewritten', ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)", rows)
+        with patch.object(api, "get_hermes_home", return_value=root):
+            detail = api.get_dump(dump.name)
+    assert [m.get("context_compressed", False) for m in detail["messages"]] == [False, False, False, False, True, False]
+    assert [m.get("state_message_id") for m in detail["messages"]] == [None, 1, 2, 7, 8, 9]
+
+
+def test_compression_summary_is_flagged_even_when_matching_skips_past_it():
+    # "Hello" matches a row stored after the summary, which moves the forward
+    # matching cursor past it. The summary is still recognized by content, and
+    # an empty flagged row never marks empty messages.
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        dump = _write_dump(
+            root,
+            "request_dump_skip.json",
+            session_id="skip",
+            timestamp="1970-01-01T00:00:10Z",
+            messages=[
+                {"role": "user", "content": "Hello"},
+                {"role": "user", "content": "Summary"},
+                {"role": "user", "content": ""},
+            ],
+            mtime=10,
+        )
+        with closing(sqlite3.connect(root / "state.db")) as db, db:
+            db.executescript(
+                "CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, "
+                "timestamp REAL, active INTEGER, _compressed_summary INTEGER);"
+                "INSERT INTO messages VALUES (1, 'skip', 'user', 'Summary', 1.0, 1, 1);"
+                "INSERT INTO messages VALUES (2, 'skip', 'user', 'Hello', 2.0, 1, 0);"
+                "INSERT INTO messages VALUES (3, 'skip', 'user', '', 3.0, 1, 1);"
+            )
+        with patch.object(api, "get_hermes_home", return_value=root):
+            detail = api.get_dump(dump.name)
+    assert [m.get("context_compressed", False) for m in detail["messages"]] == [False, True, False]
+
+
 def test_compression_summary_marks_detail_and_first_request_timeline_entry_only():
     before_compression = [
         {"role": "system", "content": "Injected prompt"},

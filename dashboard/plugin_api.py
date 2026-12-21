@@ -425,7 +425,6 @@ def _persisted_session_messages(session_id: str) -> list[dict[str, Any]]:
         if not required <= columns:
             return []
         visibility = "(active = 1 OR compacted = 1)" if "compacted" in columns else "active = 1"
-        order = "COALESCE(display_order, id), id" if "display_order" in columns else "id"
         optional = {
             name: name if name in columns else f"NULL AS {name}"
             for name in ("tool_calls", "tool_name", "tool_call_id", "_compressed_summary")
@@ -434,7 +433,10 @@ def _persisted_session_messages(session_id: str) -> list[dict[str, Any]]:
             "SELECT id, role, content, timestamp, "
             f"{optional['tool_calls']}, {optional['tool_name']}, {optional['tool_call_id']}, "
             f"{optional['_compressed_summary']} "
-            f"FROM messages WHERE session_id = ? AND {visibility} ORDER BY {order}",
+            # Insertion order, as Hermes uses for model history. ``display_order``
+            # is the chat transcript's order: compaction gives rewritten rows
+            # their original slots, which no longer matches what the model saw.
+            f"FROM messages WHERE session_id = ? AND {visibility} ORDER BY id",
             (session_id,),
         ).fetchall()
     except sqlite3.Error:
@@ -498,17 +500,18 @@ def _attach_persisted_timestamps(session_id: Any, messages: list[dict[str, Any]]
         message["state_message_id"] = record["id"]
         if isinstance(timestamp, (int, float)) and math.isfinite(timestamp):
             message["persisted_at"] = timestamp
-        if record["context_compressed"] and _matches_compression_summary(message, record["message"]):
-            message["context_compressed"] = True
         cursor = match_index + 1
+    # A compression summary is recognized by its content alone, so a message
+    # that failed to match earlier cannot hide the boundary.
+    summaries = {
+        (record["message"]["role"], _content_text(record["message"]["content"]))
+        for record in persisted
+        if record["context_compressed"] and _content_text(record["message"]["content"]).strip()
+    }
+    for message in enriched:
+        if summaries and (message.get("role"), _content_text(message.get("content"))) in summaries:
+            message["context_compressed"] = True
     return enriched
-
-
-def _matches_compression_summary(message: dict[str, Any], persisted: dict[str, Any]) -> bool:
-    """Compression is a content boundary, never a reused provider call ID."""
-    if message.get("role") != persisted.get("role"):
-        return False
-    return _content_text(message.get("content")) == _content_text(persisted.get("content"))
 
 
 def _compact_text(value: Any) -> str:
