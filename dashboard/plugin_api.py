@@ -255,6 +255,19 @@ def _content_text(content: Any) -> str:
     return json.dumps(content, ensure_ascii=False, indent=2)
 
 
+_BODY_CONTENT_KEYS = frozenset({"messages", "input", "instructions", "tools"})
+
+
+def _has_top_level_system(body: dict[str, Any]) -> bool:
+    return isinstance(body.get("messages"), list) and body.get("system") not in (None, "", [])
+
+
+def _body_options(body: dict[str, Any]) -> dict[str, Any]:
+    """Request fields other than the prompt, history and tool schemas."""
+    folded = _BODY_CONTENT_KEYS | ({"system"} if _has_top_level_system(body) else set())
+    return {key: value for key, value in body.items() if key not in folded}
+
+
 def _normalized_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
     """Return one viewer shape for Chat Completions and Responses requests.
 
@@ -269,7 +282,13 @@ def _normalized_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
         return []
     messages = body.get("messages")
     if isinstance(messages, list):
-        return _link_tool_results([item for item in messages if isinstance(item, dict)])
+        normalized_messages = [item for item in messages if isinstance(item, dict)]
+        if _has_top_level_system(body):
+            # Anthropic Messages and Bedrock Converse carry the system prompt in
+            # a top-level ``system`` field (a string or a list of blocks) rather
+            # than as a message. Fold it in like Responses ``instructions``.
+            normalized_messages.insert(0, {"role": "system", "content": body["system"], "_request_field": "system"})
+        return _link_tool_results(normalized_messages)
 
     inputs = body.get("input")
     if isinstance(inputs, str):
@@ -517,6 +536,10 @@ def _prompt_category(title: str) -> str:
     value = title.casefold()
     if value == "core instructions":
         return "Core prompt"
+    if value == "project context" or _PROMPT_CONTEXT_FILE_RE.match(f"## {title}"):
+        return "Project context"
+    if value.startswith("plugin context:"):
+        return "Plugin context"
     if "memory" in value and "tool" not in value:
         return "Persistent memory"
     if "user profile" in value:
@@ -550,26 +573,107 @@ def _prompt_category(title: str) -> str:
 _INSTRUCTION_ROLES = ("system", "developer")
 
 
-def _prompt_text(content: Any) -> str:
-    """Read the actual instruction text, leaving provider blocks intact in Messages."""
+def _prompt_blocks(content: Any) -> list[str]:
+    """Instruction text per provider block, leaving the blocks intact in Messages.
+
+    Bedrock Converse text blocks have no ``type``; its ``cachePoint`` blocks
+    carry no text and are skipped.
+    """
     if not isinstance(content, list):
-        return _content_text(content)
-    lines = []
+        return [_content_text(content)]
+    blocks = []
     for block in content:
         if isinstance(block, str):
-            lines.append(block)
-        elif isinstance(block, dict) and block.get("type") in ("input_text", "text") and isinstance(block.get("text"), str):
-            lines.append(block["text"])
-    return "\n".join(lines)
+            blocks.append(block)
+        elif isinstance(block, dict) and block.get("type", "text") in ("input_text", "text") and isinstance(block.get("text"), str):
+            blocks.append(block["text"])
+    return blocks
+
+
+def _prompt_text(content: Any) -> str:
+    """Read the actual instruction text, leaving provider blocks intact in Messages."""
+    return "\n".join(_prompt_blocks(content))
+
+
+_PROMPT_HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*$")
+_PROMPT_BARE_TITLE_RE = re.compile(
+    r"^(MEMORY \(your personal notes\)|USER PROFILE \(who the user is\)|Current Session Context)(?:\s+\[[^\]]+\])?\s*$",
+    re.IGNORECASE,
+)
+# Hermes frames each built-in memory block (MEMORY.md / USER.md) with a rule of
+# box-drawing characters above and below the title line.
+_PROMPT_MEMORY_RULE_RE = re.compile(r"^═{10,}\s*$")
+# Project context files are rendered as ``## <label>`` where the label is the
+# file name or its path relative to the working directory.
+_PROMPT_CONTEXT_FILE_RE = re.compile(
+    r"^##\s+((?:.*[\\/])?(?:AGENTS\.override\.md|AGENTS\.md|agents\.md|CLAUDE\.md|claude\.md|"
+    r"\.hermes\.md|HERMES\.md|\.cursorrules|[^\\/]+\.mdc))\s*$"
+)
+# Hermes-generated headings that can follow a context file. A file's own
+# headings stay inside its entry; these mark where the file ends.
+_PROMPT_HERMES_HEADINGS = frozenset(
+    {"project context", "skills", "skills (mandatory)", "pruned skills", "hermes runtime environment"}
+)
+# SOUL.md (or the default identity) is the unheaded first block of the system
+# prompt. Hermes always places this help paragraph directly after it.
+# Anthropic OAuth requests rename "Hermes Agent" to "Claude Code" in the system prompt.
+_PROMPT_HELP_GUIDANCE_RE = re.compile(r"^For help with (?:Hermes Agent|Claude Code) itself\b")
+_OAUTH_IDENTITY_REPLACEMENTS = (("Hermes Agent", "Claude Code"), ("Hermes agent", "Claude Code"), ("Nous Research", "Anthropic"))
+_PROMPT_WORKSPACE_PREFIX = "Workspace (snapshot at session start"
+_PROMPT_SESSION_PREFIXES = ("Active Hermes profile:", "Conversation started:")
+_PROMPT_SESSION_TITLE = "Session context"
+# Plugin system-prompt sections: a start/end container holding one
+# ``## Plugin Context: <id>`` block per plugin, each with a length marker.
+_PROMPT_PLUGIN_START = "<!-- hermes-plugin-sections:start -->"
+_PROMPT_PLUGIN_END = "<!-- hermes-plugin-sections:end -->"
+_PROMPT_PLUGIN_HEADING_RE = re.compile(r"^## (Plugin Context: [a-z0-9][a-z0-9._-]{0,127})\s*$")
+_PROMPT_PLUGIN_CHARS_RE = re.compile(r"^<!-- hermes-plugin-section-chars:\d+ -->\s*$")
+
+
+def _default_agent_identity() -> str | None:
+    """Hermes's built-in identity, used when SOUL.md is missing; None outside Hermes."""
+    try:
+        from agent.prompt_builder import DEFAULT_AGENT_IDENTITY
+    except Exception:
+        return None
+    return DEFAULT_AGENT_IDENTITY if isinstance(DEFAULT_AGENT_IDENTITY, str) else None
+
+
+def _identity_span(lines: list[str], block_starts: list[int]) -> tuple[int, int] | None:
+    """``(start, end)`` line span of the SOUL.md slot, or None if not found.
+
+    The slot runs from the start of the provider block holding the help
+    paragraph up to that paragraph. Earlier blocks (such as the Claude Code
+    prefix Anthropic OAuth adds) are not part of it.
+    """
+    for index, line in enumerate(lines):
+        if _PROMPT_HELP_GUIDANCE_RE.match(line):
+            start = max((value for value in block_starts if value <= index), default=0)
+            if index > start and not lines[index - 1].strip() and any(value.strip() for value in lines[start:index]):
+                return start, index
+            return None
+    return None
+
+
+def _identity_title(content: str) -> str:
+    default = _default_agent_identity()
+    renamed = default
+    for old, new in _OAUTH_IDENTITY_REPLACEMENTS:
+        renamed = renamed.replace(old, new) if renamed else renamed
+    if default and content.strip() in (default.strip(), renamed.strip()):
+        # Hermes uses this text when SOUL.md is absent; a seeded SOUL.md can match it exactly.
+        return "SOUL.md / default identity"
+    return "SOUL.md"
 
 
 def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Split system/instructions messages into recognizable injected sections."""
-    heading = re.compile(r"^#{1,6}\s+(.+?)\s*$")
-    bare = re.compile(
-        r"^(MEMORY \(your personal notes\)|USER PROFILE \(who the user is\)|Current Session Context)(?:\s+\[[^\]]+\])?\s*$",
-        re.IGNORECASE,
-    )
+    """Split system/instructions messages into recognizable injected sections.
+
+    Each injected file (SOUL.md, AGENTS.md and other project context files,
+    MEMORY.md, USER.md) gets one entry, even when the file has its own headings.
+    """
+    heading = _PROMPT_HEADING_RE
+    bare = _PROMPT_BARE_TITLE_RE
     sections: list[dict[str, Any]] = []
 
     def append_section(title: str, lines: list[str], message_index: int) -> None:
@@ -588,22 +692,57 @@ def _prompt_sections(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
 
+    def scan(lines: list[str], message_index: int, current_title: str) -> None:
+        current_lines: list[str] = []
+        # Inside a project context file or plugin section, the source's own
+        # headings stay in its entry. Memory blocks still end at a heading so
+        # an external memory provider's block is not credited to USER.md.
+        in_file = False
+        for index, line in enumerate(lines):
+            if _PROMPT_MEMORY_RULE_RE.match(line):
+                neighbours = (lines[index - 1] if index else "", lines[index + 1] if index + 1 < len(lines) else "")
+                if any(bare.match(value) for value in neighbours):
+                    continue  # frame of a memory block, not content of the previous section
+            if _PROMPT_PLUGIN_CHARS_RE.match(line):
+                continue
+            file_match = _PROMPT_CONTEXT_FILE_RE.match(line) or _PROMPT_PLUGIN_HEADING_RE.match(line)
+            heading_match = heading.match(line)
+            bare_match = bare.match(line)
+            if line.strip() in (_PROMPT_PLUGIN_START, _PROMPT_PLUGIN_END):
+                title, keep_line, next_in_file = "Injected instructions", False, False
+            elif file_match or bare_match:
+                title, keep_line, next_in_file = (file_match or bare_match).group(1).strip(), False, bool(file_match)
+            elif line.startswith(_PROMPT_WORKSPACE_PREFIX):
+                title, keep_line, next_in_file = "Workspace snapshot", True, False
+            elif line.startswith(_PROMPT_SESSION_PREFIXES) and current_title != _PROMPT_SESSION_TITLE:
+                title, keep_line, next_in_file = _PROMPT_SESSION_TITLE, True, False
+            elif heading_match and not (in_file and heading_match.group(1).strip().casefold() not in _PROMPT_HERMES_HEADINGS):
+                title, keep_line, next_in_file = heading_match.group(1).strip(), False, False
+            else:
+                current_lines.append(line)
+                continue
+            append_section(current_title, current_lines, message_index)
+            current_title, current_lines, in_file = title, [line] if keep_line else [], next_in_file
+        append_section(current_title, current_lines, message_index)
+
+    first_instruction = True
     for message_index, message in enumerate(messages):
         if message.get("role") not in _INSTRUCTION_ROLES:
             continue
-        content = _prompt_text(message.get("content"))
-        current_title = "Core instructions"
-        current_lines: list[str] = []
-        for line in content.splitlines():
-            heading_match = heading.match(line)
-            bare_match = bare.match(line)
-            if heading_match or bare_match:
-                append_section(current_title, current_lines, message_index)
-                current_title = (heading_match.group(1) if heading_match else bare_match.group(1)).strip()
-                current_lines = []
-            else:
-                current_lines.append(line)
-        append_section(current_title, current_lines, message_index)
+        lines: list[str] = []
+        block_starts: list[int] = []
+        for block in _prompt_blocks(message.get("content")):
+            block_starts.append(len(lines))
+            lines.extend(block.splitlines())
+        span = _identity_span(lines, block_starts) if first_instruction else None
+        first_instruction = False
+        if span is None:
+            scan(lines, message_index, "Core instructions")
+            continue
+        start, end = span
+        scan(lines[:start], message_index, "System prefix")
+        append_section(_identity_title("\n".join(lines[start:end])), lines[start:end], message_index)
+        scan(lines[end:], message_index, "Core instructions")
     return sections
 
 
@@ -675,7 +814,7 @@ def _analyze_request(body: dict[str, Any], messages: list[dict[str, Any]]) -> di
     excluded = set(instruction_indices + current_user_indices)
     history_indices = [i for i in range(len(messages)) if i not in excluded]
 
-    option_body = {key: value for key, value in body.items() if key not in {"messages", "input", "instructions", "tools"}}
+    option_body = _body_options(body)
     part_specs = [
         (
             "instructions",
@@ -1065,7 +1204,7 @@ def get_dump(name: str):
             "method": _redact(request.get("method")),
             "url": _redact(request.get("url")),
             "headers": _redact(request.get("headers") or {}),
-            "body_options": _redact({k: v for k, v in body.items() if k not in {"messages", "input", "instructions", "tools"}}),
+            "body_options": _redact(_body_options(body)),
         },
         "messages": _redact(messages),
         "tools": _redact(tools),

@@ -1950,6 +1950,7 @@ function createPage(ctx) {
         m.status && note(text(m.status)),
         m.phase && note(text(m.phase)),
         m._responses_kind === "instructions" && note("Responses instructions"),
+        m._request_field === "system" && note("Top-level system"),
         m.context_compressed && note("Context compressed"),
 
         h("span", { className: "rdv-message-preview", title: preview }, preview),

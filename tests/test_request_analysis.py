@@ -546,6 +546,178 @@ def test_prompt_map_splits_memory_headings_with_live_usage_suffixes():
     assert by_title["USER PROFILE (who the user is)"]["content"] == "User preference."
 
 
+SOUL_TEXT = "You are a robot.\n\n# Voice\nTerse."
+HELP_TEXT = "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — read the docs."
+
+
+def test_prompt_map_gives_soul_md_its_own_entry_including_its_headings():
+    messages = [{"role": "system", "content": f"{SOUL_TEXT}\n\n{HELP_TEXT}\n\n# Finishing the job\nFinish."}]
+    sections = api._prompt_sections(messages)
+    assert [(s["title"], s["category"]) for s in sections] == [
+        ("SOUL.md", "Identity & voice"),
+        ("Core instructions", "Core prompt"),
+        ("Finishing the job", "Operating rules"),
+    ]
+    assert sections[0]["content"] == SOUL_TEXT
+    assert sections[1]["content"] == HELP_TEXT
+
+
+def test_prompt_map_labels_the_builtin_identity_when_it_matches_hermes_default():
+    messages = [{"role": "system", "content": f"Default persona.\n\n{HELP_TEXT}"}]
+    with patch.object(api, "_default_agent_identity", return_value="Default persona."):
+        sections = api._prompt_sections(messages)
+    assert sections[0]["title"] == "SOUL.md / default identity"
+    assert sections[0]["category"] == "Identity & voice"
+
+
+def test_prompt_map_only_splits_identity_from_the_first_instruction_message():
+    messages = [
+        {"role": "system", "content": "No help paragraph here."},
+        {"role": "developer", "content": f"Later block.\n\n{HELP_TEXT}"},
+    ]
+    sections = api._prompt_sections(messages)
+    assert [s["title"] for s in sections] == ["Core instructions", "Core instructions"]
+    assert all("SOUL" not in s["title"] for s in sections)
+
+
+def test_prompt_map_keeps_each_context_file_whole_and_memory_blocks_clean():
+    rule = "═" * 46
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"{SOUL_TEXT}\n\n{HELP_TEXT}\n\n"
+                "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n"
+                "## AGENTS.md\n\n# Repo rules\nUse tabs.\n\n## Testing\nRun pytest.\n"
+                "## sub/AGENTS.md\n\nSubdir rule.\n\n"
+                "Workspace (snapshot at session start — re-check with `git` before acting on it):\n- Root: /repo\n\n"
+                "## Skills\nUse skills.\n\n"
+                f"{rule}\nMEMORY (your personal notes) [9% — 10/100 chars]\n{rule}\nA note.\n"
+                f"§\nB note.\n\n{rule}\nUSER PROFILE (who the user is) [1% — 5/500 chars]\n{rule}\nAlice\n\n"
+                "<!-- hermes-plugin-sections:start -->\n## Plugin Context: demo-plugin\n"
+                "<!-- hermes-plugin-section-chars:20 -->\n\n# Own heading\nBody.\n"
+                "<!-- hermes-plugin-sections:end -->\n\n"
+                "Active Hermes profile: default.\n\nConversation started: Sunday\nModel: test\n\n"
+                "# Hermes runtime environment\nHost: Linux"
+            ),
+        }
+    ]
+    sections = api._prompt_sections(messages)
+    by_title = {s["title"]: s for s in sections}
+    assert [s["title"] for s in sections] == [
+        "SOUL.md",
+        "Core instructions",
+        "Project Context",
+        "AGENTS.md",
+        "sub/AGENTS.md",
+        "Workspace snapshot",
+        "Skills",
+        "MEMORY (your personal notes)",
+        "USER PROFILE (who the user is)",
+        "Plugin Context: demo-plugin",
+        "Session context",
+        "Hermes runtime environment",
+    ]
+    assert by_title["AGENTS.md"]["content"] == "# Repo rules\nUse tabs.\n\n## Testing\nRun pytest."
+    assert by_title["AGENTS.md"]["category"] == "Project context"
+    assert by_title["sub/AGENTS.md"]["content"] == "Subdir rule."
+    assert by_title["Workspace snapshot"]["content"].startswith("Workspace (snapshot at session start")
+    assert by_title["Skills"]["content"] == "Use skills."
+    assert by_title["MEMORY (your personal notes)"]["content"] == "A note.\n§\nB note."
+    assert by_title["USER PROFILE (who the user is)"]["content"] == "Alice"
+    assert by_title["Plugin Context: demo-plugin"]["content"] == "# Own heading\nBody."
+    assert by_title["Plugin Context: demo-plugin"]["category"] == "Plugin context"
+    assert by_title["Session context"]["content"] == (
+        "Active Hermes profile: default.\n\nConversation started: Sunday\nModel: test"
+    )
+
+
+def test_anthropic_top_level_system_string_is_folded_into_instructions():
+    body = {
+        "model": "claude-test",
+        "system": f"{SOUL_TEXT}\n\n{HELP_TEXT}\n\n# Finishing the job\nFinish.",
+        "messages": [
+            {"role": "user", "content": "Earlier"},
+            {"role": "assistant", "content": "Reply"},
+            {"role": "user", "content": "Latest"},
+        ],
+        "max_tokens": 10,
+    }
+    messages = api._normalized_messages(body)
+    assert messages[0] == {"role": "system", "content": body["system"], "_request_field": "system"}
+    analysis = api._analyze_request(body, messages)
+    assert [s["title"] for s in analysis["prompt_sections"]] == ["SOUL.md", "Core instructions", "Finishing the job"]
+    assert {s["message_index"] for s in analysis["prompt_sections"]} == {0}
+    parts = {part["key"]: part for part in analysis["composition"]["parts"]}
+    assert parts["instructions"]["message_indices"] == [0]
+    assert parts["history"]["message_indices"] == [1, 2]
+    assert parts["current_user"]["message_indices"] == [3]
+    assert api._body_options(body) == {"model": "claude-test", "max_tokens": 10}
+
+
+def test_anthropic_oauth_system_blocks_keep_the_claude_code_prefix_out_of_soul_md():
+    system = [
+        {"type": "text", "text": "You are Claude Code, Anthropic's official CLI for Claude."},
+        {
+            "type": "text",
+            "text": (
+                "You are Claude Code, built by Anthropic.\n\n"
+                "For help with Claude Code itself — read the docs.\n\n# Finishing the job\nFinish."
+            ),
+            "cache_control": {"type": "ephemeral"},
+        },
+        {"type": "text", "text": "## Skills\nUse skills."},
+    ]
+    body = {"system": system, "messages": [{"role": "user", "content": "Hi"}]}
+    messages = api._normalized_messages(body)
+    assert messages[0]["content"] == system
+    with patch.object(api, "_default_agent_identity", return_value="You are Hermes Agent, built by Nous Research."):
+        sections = api._prompt_sections(messages)
+    assert [(s["title"], s["content"]) for s in sections] == [
+        ("System prefix", "You are Claude Code, Anthropic's official CLI for Claude."),
+        ("SOUL.md / default identity", "You are Claude Code, built by Anthropic."),
+        ("Core instructions", "For help with Claude Code itself — read the docs."),
+        ("Finishing the job", "Finish."),
+        ("Skills", "Use skills."),
+    ]
+
+
+def test_bedrock_system_text_blocks_without_type_feed_the_prompt_map():
+    body = {
+        "system": [{"text": f"{SOUL_TEXT}\n\n{HELP_TEXT}"}, {"cachePoint": {"type": "default"}}],
+        "messages": [{"role": "user", "content": [{"text": "Hi"}]}],
+        "inferenceConfig": {"maxTokens": 10},
+    }
+    messages = api._normalized_messages(body)
+    sections = api._prompt_sections(messages)
+    assert [(s["title"], s["content"]) for s in sections] == [("SOUL.md", SOUL_TEXT), ("Core instructions", HELP_TEXT)]
+    assert api._body_options(body) == {"inferenceConfig": {"maxTokens": 10}}
+
+
+@pytest.mark.parametrize("system", [None, "", []])
+def test_empty_top_level_system_adds_no_message(system):
+    body = {"system": system, "messages": [{"role": "user", "content": "Hi"}]}
+    assert [m["role"] for m in api._normalized_messages(body)] == ["user"]
+    assert "system" in api._body_options(body)
+
+
+def test_dump_detail_moves_top_level_system_from_options_to_messages(tmp_path):
+    hermes_home = tmp_path / "home"
+    (hermes_home / "sessions").mkdir(parents=True)
+    dump = {
+        "timestamp": "2026-12-20T00:00:00",
+        "session_id": "s",
+        "request": {"body": {"model": "m", "system": "Persona.", "messages": [{"role": "user", "content": "Hi"}]}},
+    }
+    name = "request_dump_s_20261220_000000_000000.json"
+    (hermes_home / "sessions" / name).write_text(json.dumps(dump), encoding="utf-8")
+    with patch.object(api, "get_hermes_home", return_value=hermes_home):
+        detail = api.get_dump(name)
+    assert detail["request"]["body_options"] == {"model": "m"}
+    assert detail["messages"][0]["_request_field"] == "system"
+    assert detail["meta"]["message_count"] == 2
+
+
 def test_tool_flow_pairs_results_and_reports_missing_and_orphaned_results():
     body = sample_body()
     messages = api._normalized_messages(body)

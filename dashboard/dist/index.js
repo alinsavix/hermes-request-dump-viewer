@@ -642,6 +642,8 @@
         phase && h("span", { className: "rdv-status" }, phase),
         message._responses_kind === "instructions" &&
           h("span", { className: "rdv-change" }, "Responses instructions"),
+        message._request_field === "system" &&
+          h("span", { className: "rdv-change" }, "Top-level system"),
         message.context_compressed &&
           h(
             "span",

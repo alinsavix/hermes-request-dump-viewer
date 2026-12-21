@@ -281,3 +281,20 @@ test("full App tool names already use string headers, not direct React children"
     });
   }
 });
+
+test("full App labels a folded top-level system prompt", async (t) => {
+  const app = await mount(t, {
+    detail: {
+      messages: [
+        { role: "system", content: "Persona.", _request_field: "system" },
+        { role: "user", content: "Hi" },
+      ],
+    },
+  });
+  const summary = app.document.querySelector("#message-1 > summary");
+  assert.match(summary.textContent, /Top-level system/);
+  assert.doesNotMatch(
+    app.document.querySelector("#message-2 > summary").textContent,
+    /Top-level system/,
+  );
+});
