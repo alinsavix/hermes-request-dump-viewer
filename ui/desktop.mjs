@@ -436,7 +436,7 @@ function createPage(ctx) {
     return h(
       "details",
       {
-        className: "rdv-message",
+        className: m.context_compressed ? "rdv-message compressed" : "rdv-message",
         "data-depth": nested ? depth + 1 : depth,
         "data-prompt": prompt,
         "data-index": index,
@@ -462,7 +462,7 @@ function createPage(ctx) {
         m.phase && note(text(m.phase)),
         m._responses_kind === "instructions" && note("Responses instructions"),
         m._request_field === "system" && note("Top-level system"),
-        m.context_compressed && note("Context compressed"),
+        m.context_compressed && h("small", { className: "rdv-compressed" }, "Context compressed"),
 
         h("span", { className: "rdv-message-preview", title: preview }, preview),
         m.persisted_at != null && note(whenUnixSeconds(m.persisted_at)),

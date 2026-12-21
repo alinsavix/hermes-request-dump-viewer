@@ -356,6 +356,25 @@ test("a folded top-level system prompt is labelled in Messages", async (t) => {
   assert.doesNotMatch(messageRow(1).textContent, /Top-level system/);
 });
 
+test("a message after context compression is highlighted in Messages", async (t) => {
+  const a = await mount(t, (url) =>
+    url === "/dumps/" + meta.file
+      ? {
+          ...detail,
+          messages: [
+            message("Before"),
+            { ...message("Summary of earlier turns"), context_compressed: true },
+          ],
+        }
+      : undefined,
+  );
+  await a.click(/^Messages/);
+  assert.ok(messageRow(1).classList.contains("compressed"));
+  assert.match(messageRow(1).querySelector(".rdv-compressed").textContent, /Context compressed/);
+  assert.ok(!messageRow(0).classList.contains("compressed"));
+  assert.equal(messageRow(0).querySelector(".rdv-compressed"), null);
+});
+
 test("an empty agent does not offer an inert session list or deletion", async (t) => {
   const a = await mount(t, (url) => (url === "/dumps" ? { items: [], dump_count: 0 } : undefined));
   assert.match(a.body(), /No request dumps yet/);
