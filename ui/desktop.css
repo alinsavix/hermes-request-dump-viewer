@@ -498,6 +498,17 @@
     border-left-color: var(--ui-success, var(--muted));
     background: var(--soft);
   }
+  & .rdv-message.compressed {
+    border-left: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 14%, transparent);
+  }
+  & .rdv-compressed {
+    padding: 0 6px;
+    border: 1px solid var(--warn);
+    border-radius: 4px;
+    color: var(--warn);
+    font-weight: 600;
+  }
   & .messages {
     --step: clamp(12px, 2.6cqw, 24px);
   }

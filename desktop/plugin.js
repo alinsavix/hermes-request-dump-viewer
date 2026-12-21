@@ -506,6 +506,17 @@ const styles = `/* Scoped to this route, including native controls. */
     border-left-color: var(--ui-success, var(--muted));
     background: var(--soft);
   }
+  & .rdv-message.compressed {
+    border-left: 2px solid var(--warn);
+    background: color-mix(in srgb, var(--warn) 14%, transparent);
+  }
+  & .rdv-compressed {
+    padding: 0 6px;
+    border: 1px solid var(--warn);
+    border-radius: 4px;
+    color: var(--warn);
+    font-weight: 600;
+  }
   & .messages {
     --step: clamp(12px, 2.6cqw, 24px);
   }
@@ -1925,7 +1936,7 @@ function createPage(ctx) {
     return h(
       "details",
       {
-        className: "rdv-message",
+        className: m.context_compressed ? "rdv-message compressed" : "rdv-message",
         "data-depth": nested ? depth + 1 : depth,
         "data-prompt": prompt,
         "data-index": index,
@@ -1951,7 +1962,7 @@ function createPage(ctx) {
         m.phase && note(text(m.phase)),
         m._responses_kind === "instructions" && note("Responses instructions"),
         m._request_field === "system" && note("Top-level system"),
-        m.context_compressed && note("Context compressed"),
+        m.context_compressed && h("small", { className: "rdv-compressed" }, "Context compressed"),
 
         h("span", { className: "rdv-message-preview", title: preview }, preview),
         m.persisted_at != null && note(whenUnixSeconds(m.persisted_at)),
